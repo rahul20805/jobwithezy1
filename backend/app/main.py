@@ -871,11 +871,12 @@ async def upload_resume(
 
 
 @app.post("/api/resume/analyze")
-def resume_analyze_endpoint(payload: ResumeAnalyzeRequest):
+def resume_analyze_endpoint(payload: ResumeAnalyzeRequest, db: Session = Depends(get_db)):
     return analyze_resume(
         resume_text=payload.resume_text,
         target_role=payload.target_role,
         job_description=payload.job_description,
+        db=db,
     )
 
 
@@ -894,6 +895,7 @@ def roadmap_optimize_endpoint(
         daily_hours=payload.daily_hours,
         weeks=payload.weeks,
         current_skills=skills,
+        db=db,
     )
 
 
@@ -1249,8 +1251,8 @@ def delete_application(
 
 
 @app.post("/api/interview/session")
-def start_interview_session(payload: InterviewSessionRequest):
-    return get_interview_questions(domain=payload.domain, company_name=payload.company_name)
+def start_interview_session(payload: InterviewSessionRequest, db: Session = Depends(get_db)):
+    return get_interview_questions(domain=payload.domain, company_name=payload.company_name, db=db)
 
 
 @app.post("/api/interview/evaluate")

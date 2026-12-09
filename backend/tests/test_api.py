@@ -189,6 +189,37 @@ def test_phase1_full_platform_and_auth():
         opt_data = opt.json()
         assert opt_data["allocated_hours"] <= opt_data["total_budget_hours"]
         assert len(opt_data["selected_roadmap"]) >= 1
+        assert "market_demand_mentions" in opt_data["selected_roadmap"][0]
+
+        # 7b. Dynamic DB-grounded Resume Analyzer & Interview Simulator
+        cv_an = client.post(
+            "/api/resume/analyze",
+            json={
+                "resume_text": "B.Tech Mathematics and Computing. Python, SQL, PyTorch, Linear Algebra, Statistics.",
+                "target_role": "AI / Machine Learning Intern",
+            },
+        )
+        assert cv_an.status_code == 200
+        assert "database" in cv_an.json()["comparison_source"]
+
+        iv_sess = client.post(
+            "/api/interview/session",
+            json={"domain": "AI / Machine Learning", "company_name": "Max Planck CIS"},
+        )
+        assert iv_sess.status_code == 200
+        iv_data = iv_sess.json()
+        assert iv_data["grounded_in_database"] is True
+        assert len(iv_data["questions"]) >= 1
+        iv_eval = client.post(
+            "/api/interview/evaluate",
+            json={
+                "question": iv_data["questions"][0]["question"],
+                "answer": "We separate deterministic eligibility filters from TF-IDF and SVD ranking and run production testing.",
+                "expected_concepts": iv_data["questions"][0]["expected_concepts"],
+            },
+        )
+        assert iv_eval.status_code == 200
+        assert "semantic_alignment_pct" in iv_eval.json()
 
         # 8. Application Tracker CRUD (scoped to authenticated user)
         created = client.post(

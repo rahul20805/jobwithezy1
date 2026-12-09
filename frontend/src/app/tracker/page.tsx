@@ -52,6 +52,7 @@ export default function TrackerAndInterviewPage() {
   const [newCompany, setNewCompany] = useState("");
   const [newRole, setNewRole] = useState("");
   const [domain, setDomain] = useState("AI / Machine Learning");
+  const [interviewCompany, setInterviewCompany] = useState("");
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [activeQ, setActiveQ] = useState<InterviewQuestion | null>(null);
   const [answer, setAnswer] = useState("");
@@ -100,10 +101,10 @@ export default function TrackerAndInterviewPage() {
     loadApps();
   };
 
-  const startMock = async (dom = domain) => {
+  const startMock = async (dom = domain, comp = interviewCompany) => {
     const res = await apiFetch<{ questions: InterviewQuestion[] }>("/api/interview/session", {
       method: "POST",
-      body: JSON.stringify({ domain: dom }),
+      body: JSON.stringify({ domain: dom, company_name: comp }),
     });
     setQuestions(res.questions);
     setActiveQ(res.questions[0] || null);
@@ -280,18 +281,32 @@ export default function TrackerAndInterviewPage() {
             <MessageSquare className="w-4 h-4 text-blue-600" />
             <h2 className="font-semibold text-sm">AI Interview Simulator</h2>
           </div>
-          <select
-            value={domain}
-            onChange={(e) => {
-              setDomain(e.target.value);
-              startMock(e.target.value);
-            }}
-            className="p-2 text-xs border border-slate-200 rounded-lg bg-white"
-          >
-            <option>AI / Machine Learning</option>
-            <option>Software Engineering</option>
-            <option>Research</option>
-          </select>
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              value={interviewCompany}
+              onChange={(e) => setInterviewCompany(e.target.value)}
+              placeholder="Optional company (e.g. Caveman, Max Planck)"
+              className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+            />
+            <select
+              value={domain}
+              onChange={(e) => {
+                setDomain(e.target.value);
+                startMock(e.target.value, interviewCompany);
+              }}
+              className="p-2 text-xs border border-slate-200 rounded-lg bg-white"
+            >
+              <option>AI / Machine Learning</option>
+              <option>Software Engineering</option>
+              <option>Research</option>
+            </select>
+            <button
+              onClick={() => startMock(domain, interviewCompany)}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700"
+            >
+              Generate
+            </button>
+          </div>
         </div>
 
         {questions.length > 0 && (

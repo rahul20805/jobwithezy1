@@ -1,29 +1,30 @@
 {
   "brand": "JOBWITH EZY1",
-  "trained_at": "2026-12-09T14:11:11.495557+00:00",
+  "trained_at": "2026-12-09T14:21:15.682200+00:00",
   "training_corpus": {
-    "companies_count": 1391,
-    "opportunities_count": 177,
+    "companies_count": 1390,
+    "opportunities_count": 176,
     "verified_open_positives": 27,
-    "unverified_leads_negatives": 150,
+    "unverified_leads_negatives": 149,
     "tfidf_vocabulary_size": 3500,
     "svd_dimensions": 64,
-    "svd_explained_variance_ratio": 0.7309
+    "svd_explained_variance_ratio": 0.7317
   },
   "clustering_and_anomaly_detection": {
     "kmeans_clusters": 10,
-    "largest_cluster_size": 482,
-    "dbscan_dense_clusters": 36,
-    "dbscan_noise_leads": 14,
+    "largest_cluster_size": 495,
+    "dbscan_dense_clusters": 37,
+    "dbscan_noise_leads": 16,
     "isolation_forest_flagged_anomalies": 56
   },
   "classification_evaluation_heldout": {
-    "test_samples": 45,
+    "leakage_free_features": true,
+    "test_samples": 44,
     "baseline_logistic_regression": {
-      "accuracy": 1.0,
+      "accuracy": 0.9773,
       "precision": 1.0,
-      "recall": 1.0,
-      "f1": 1.0,
+      "recall": 0.8571,
+      "f1": 0.9231,
       "ndcg_at_10": 1.0,
       "mrr": 1.0
     },
@@ -42,7 +43,24 @@
   },
   "ranking_regressor_heldout": {
     "model": "GradientBoostingRegressor",
-    "mae_points_out_of_100": 0.319
+    "mae_points_out_of_100": 0.607
   },
-  "notes": "Held-out 75/25 stratified split across imported Batch 4 workbook + TalentOrbit seed taxonomy. Scores represent relevance/actionability rankings, not hiring probabilities."
+  "top_mined_skills": {
+    "research": 56,
+    "computer vision": 56,
+    "python": 8,
+    "optimization": 6,
+    "security": 5,
+    "full-stack": 5,
+    "data science": 4,
+    "systems": 3,
+    "machine learning": 3,
+    "llm": 3,
+    "mathematics": 2,
+    "typescript": 2,
+    "react": 2,
+    "statistics": 2,
+    "sql": 2
+  },
+  "notes": "Leak-free 75/25 stratified held-out split on imported database records (verification_confidence excluded from inputs). Scores represent relevance/actionability rankings, not hiring probabilities."
 }

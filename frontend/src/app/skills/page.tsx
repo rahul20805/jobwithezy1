@@ -11,6 +11,7 @@ interface RoadmapStep {
   skill_unlocked: string;
   hours: number;
   career_benefit: number;
+  market_demand_mentions?: number;
   prereqs: string[];
   milestone: string;
 }
@@ -27,6 +28,7 @@ interface OptimizeResult {
 }
 
 interface ResumeAnalysisResult {
+  comparison_source?: string;
   extracted_skills: string[];
   matched_skills: string[];
   missing_skills: string[];
@@ -271,7 +273,9 @@ export default function SkillsPage() {
                       <span>
                         Step {step.step}: {step.title}
                       </span>
-                      <span className="text-blue-600">{step.hours}h</span>
+                      <span className="text-blue-600">
+                        {step.hours}h · {step.market_demand_mentions ?? 0} DB mentions
+                      </span>
                     </div>
                     <div className="text-slate-500 mt-1">{step.milestone}</div>
                   </div>
@@ -314,7 +318,12 @@ export default function SkillsPage() {
           {cvResult && (
             <div className="space-y-3 text-xs pt-2">
               <div className="flex items-center justify-between p-3 rounded-lg bg-blue-50 text-blue-900">
-                <span className="font-medium">Readiness Score</span>
+                <div>
+                  <div className="font-medium">Readiness Score</div>
+                  {cvResult.comparison_source && (
+                    <div className="text-[11px] text-blue-700">{cvResult.comparison_source}</div>
+                  )}
+                </div>
                 <span className="text-lg font-bold">{cvResult.overall_readiness_score}%</span>
               </div>
               <div>

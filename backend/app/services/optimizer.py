@@ -3,6 +3,10 @@ from __future__ import annotations
 from collections import defaultdict, deque
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
+from sqlalchemy.orm import Session
+
+from ..ml.trainer import load_ml_bundle, mine_skill_demand
+from ..models import Company, Opportunity
 
 LEARNING_MODULES = [
     {
@@ -112,9 +116,17 @@ def optimize_learning_roadmap(
     daily_hours: float,
     weeks: int,
     current_skills: list[str],
+    db: Session | None = None,
 ) -> dict:
     total_budget = round(daily_hours * 7.0 * weeks, 1)
     skill_set = {s.strip().lower() for s in current_skills if s.strip()}
+
+    # Load empirically mined skill demand counts from the trained ML bundle or live DB
+    bundle = load_ml_bundle()
+    skill_demand: dict[str, int] = bundle.get("skill_demand", {}) if bundle else {}
+    if not skill_demand and db is not None:
+        skill_demand = mine_skill_demand(db.query(Company).all(), db.query(Opportunity).all())
+    max_demand = max(skill_demand.values()) if skill_demand else 1
 
     # Mark already mastered modules (zero additional time needed, prerequisite satisfied)
     mastered_ids: set[str] = set()
@@ -143,7 +155,9 @@ def optimize_learning_roadmap(
     weights = []
     hours = []
     for m in active_modules:
-        w = float(m["benefit"])
+        demand_count = int(skill_demand.get(m["skill"], 0))
+        market_multiplier = 1.0 + (0.35 * (demand_count / max(1, max_demand)))
+        w = float(m["benefit"]) * market_multiplier
         if "research" in role_low and m["id"] in ("pytorch_nn", "transformers_rag", "systems_cpp"):
             w *= 1.15
         elif "full" in role_low and m["id"] in ("mlops_deploy", "portfolio_ship"):
@@ -200,11 +214,12 @@ def optimize_learning_roadmap(
                 "title": m["title"],
                 "skill_unlocked": m["skill"],
                 "hours": m["hours"],
-                "career_benefit": m["benefit"],
+                "career_benefit": round(-weights[idx_map[m["id"]]], 1),
+                "market_demand_mentions": int(skill_demand.get(m["skill"], 0)),
                 "prereqs": m["prereqs"],
                 "milestone": m["milestone"],
             }
             for idx, m in enumerate(ordered_selected)
         ],
-        "optimization_method": "Scipy MILP (0-1 Knapsack with Prerequisite DAG & Kahn Topological Sort)",
+        "optimization_method": "Scipy MILP (0-1 Knapsack with Empirical Market Weights, Prerequisite DAG & Kahn Topological Sort)",
     }

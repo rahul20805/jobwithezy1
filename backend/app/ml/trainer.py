@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import math
+import re
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -27,6 +29,16 @@ BUNDLE_PATH = ARTIFACTS_DIR / "jobwithezy1_ml_bundle.joblib"
 REPORT_PATH = ARTIFACTS_DIR / "evaluation_report.json"
 BUNDLED_BUNDLE_PATH = BUNDLED_ARTIFACTS_DIR / "jobwithezy1_ml_bundle.joblib"
 BUNDLED_REPORT_PATH = BUNDLED_ARTIFACTS_DIR / "evaluation_report.json"
+
+MINED_SKILL_TERMS = [
+    "python", "c++", "java", "javascript", "typescript", "sql", "rust", "go",
+    "mathematics", "statistics", "linear algebra", "probability", "optimization",
+    "machine learning", "deep learning", "pytorch", "tensorflow", "scikit-learn",
+    "nlp", "transformers", "llm", "rag", "computer vision", "data science", "data analysis",
+    "pandas", "numpy", "spark", "docker", "kubernetes", "aws", "gcp", "react",
+    "next.js", "fastapi", "git", "linux", "security", "systems", "algorithms",
+    "full-stack", "backend", "frontend", "research", "gen ai", "mlops",
+]
 
 
 def _dcg(relevances: list[int], k: int) -> float:
@@ -57,30 +69,46 @@ def _mrr(y_true: np.ndarray, y_scores: np.ndarray) -> float:
 
 
 def extract_opportunity_features(opp: Opportunity) -> list[float]:
+    """Leak-free structural features for ML classification/regression (excludes target-derived confidence)."""
     apply_india = (opp.apply_from_india or "").lower()
     intl = (opp.international_eligibility or "").lower()
     wm = (opp.work_mode or "").lower()
     pay = (opp.pay_stipend or "").lower()
+    edu = (opp.education_requirement or "").lower()
     skills_len = len([s for s in (opp.required_skills or "").split(",") if s.strip()])
-    has_direct = 1.0 if (opp.direct_apply_url or "").startswith("http") else 0.0
     has_official = 1.0 if (opp.official_description_url or "").startswith("http") else 0.0
     is_remote = 1.0 if "remote" in wm else 0.0
     india_ok = 1.0 if any(k in apply_india for k in ("yes", "india", "worldwide")) else 0.0
     intl_ok = 1.0 if any(k in intl for k in ("worldwide", "international", "india", "remote")) else 0.0
     has_stipend = 1.0 if any(k in pay for k in ("stipend", "paid", "$", "€", "chf", "salary", "travel")) else 0.0
     is_ai_ml = 1.0 if any(k in f"{opp.domain} {opp.title}".lower() for k in ("ai", "ml", "machine learning", "data", "research", "software")) else 0.0
-    conf_norm = float(opp.verification_confidence or 50.0) / 100.0
+    student_friendly = 1.0 if any(k in edu for k in ("bachelor", "undergraduate", "student", "master")) else 0.0
     return [
-        has_direct,
         has_official,
         is_remote,
         india_ok,
         intl_ok,
         has_stipend,
         is_ai_ml,
+        student_friendly,
         min(10.0, float(skills_len)) / 10.0,
-        conf_norm,
     ]
+
+
+def mine_skill_demand(companies: list[Company], opportunities: list[Opportunity]) -> dict[str, int]:
+    counts: Counter[str] = Counter()
+    texts = [
+        f"{o.title} {o.domain} {o.required_skills} {o.preferred_skills} {o.why_apply_caveat}".lower()
+        for o in opportunities
+    ] + [
+        f"{c.industry} {c.description} {c.relevant_departments}".lower()
+        for c in companies
+    ]
+    for doc in texts:
+        for sk in MINED_SKILL_TERMS:
+            if re.search(r"(?<![a-z0-9])" + re.escape(sk) + r"(?![a-z0-9])", doc):
+                counts[sk] += 1
+    return dict(counts.most_common())
 
 
 def train_and_evaluate_models(db: Session) -> dict:
@@ -90,7 +118,7 @@ def train_and_evaluate_models(db: Session) -> dict:
     if len(companies) < 10 or len(opportunities) < 10:
         raise ValueError("Insufficient database records to train ML models. Import workbook first.")
 
-    # 1. Fit TF-IDF + TruncatedSVD semantic space over all 1,390 companies + opportunities + TalentOrbit baseline corpus
+    # 1. Fit TF-IDF + TruncatedSVD semantic space over all 1,390+ companies & opportunities
     company_docs = [
         f"{c.name} {c.country} {c.industry} {c.description} {c.relevant_departments} {c.funding_stage}"
         for c in companies
@@ -99,12 +127,7 @@ def train_and_evaluate_models(db: Session) -> dict:
         f"{o.company_name} {o.title} {o.domain} {o.opportunity_type} {o.required_skills} {o.preferred_skills} {o.why_apply_caveat}"
         for o in opportunities
     ]
-    talentorbit_seed_docs = [
-        "python sql pytorch machine learning deep learning pandas numpy react docker aws git linux data analysis statistics",
-        "paid ML internship remote worldwide India eligible verified active endpoint",
-        "startup founder outreach scoped mini project AI workload cost optimization",
-    ]
-    corpus = company_docs + opp_docs + talentorbit_seed_docs
+    corpus = company_docs + opp_docs
 
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=3500, min_df=1)
     tfidf_matrix = vectorizer.fit_transform(corpus)
@@ -116,7 +139,7 @@ def train_and_evaluate_models(db: Session) -> dict:
     company_vecs = svd_matrix[: len(companies)]
     opp_vecs = svd_matrix[len(companies) : len(companies) + len(opportunities)]
 
-    # 2. Cluster 1,390 companies (KMeans + DBSCAN + IsolationForest anomaly detection)
+    # 2. Cluster 1,390+ companies (KMeans + DBSCAN + IsolationForest anomaly detection)
     kmeans = KMeans(n_clusters=10, random_state=42, n_init=10)
     company_clusters = kmeans.fit_predict(company_vecs)
 
@@ -129,7 +152,7 @@ def train_and_evaluate_models(db: Session) -> dict:
     anomaly_preds = iso_forest.fit_predict(company_vecs)
     anomaly_count = int(np.sum(anomaly_preds == -1))
 
-    # 3. Train & evaluate Opportunity Actionability / Priority Classifier (LogisticRegression baseline vs RandomForest)
+    # 3. Leak-free Opportunity Actionability Classifier (LogisticRegression baseline vs RandomForest)
     X_struct = np.array([extract_opportunity_features(o) for o in opportunities], dtype=float)
     X_full = np.hstack([X_struct, opp_vecs[:, : min(16, opp_vecs.shape[1])]])
     y_actionable = np.array([1 if o.is_verified_open else 0 for o in opportunities], dtype=int)
@@ -147,12 +170,12 @@ def train_and_evaluate_models(db: Session) -> dict:
     lr_preds = baseline_lr.predict(X_test_sc)
     lr_probs = baseline_lr.predict_proba(X_test_sc)[:, 1]
 
-    rf_clf = RandomForestClassifier(n_estimators=120, max_depth=8, random_state=42)
+    rf_clf = RandomForestClassifier(n_estimators=150, max_depth=8, random_state=42)
     rf_clf.fit(X_train, y_train)
     rf_preds = rf_clf.predict(X_test)
     rf_probs = rf_clf.predict_proba(X_test)[:, 1]
 
-    # 4. Train Calibrated Suitability Regressor on scored opportunities
+    # 4. Priority Regressor trained on leak-free features against Excel rubric scores / verified targets
     y_scores_target = np.array(
         [
             float(o.excel_score)
@@ -165,10 +188,13 @@ def train_and_evaluate_models(db: Session) -> dict:
     Xr_train, Xr_test, yr_train, yr_test = train_test_split(
         X_full, y_scores_target, test_size=0.25, random_state=42
     )
-    gbr = GradientBoostingRegressor(n_estimators=100, max_depth=4, random_state=42)
+    gbr = GradientBoostingRegressor(n_estimators=120, max_depth=4, random_state=42)
     gbr.fit(Xr_train, yr_train)
     gbr_preds = gbr.predict(Xr_test)
     gbr_mae = round(float(mean_absolute_error(yr_test, gbr_preds)), 3)
+
+    # 5. Mine real skill demand frequencies across the full database
+    skill_demand = mine_skill_demand(companies, opportunities)
 
     p5_rf, r5_rf = _precision_recall_at_k(y_test, rf_probs, 5)
     p10_rf, r10_rf = _precision_recall_at_k(y_test, rf_probs, 10)
@@ -193,6 +219,7 @@ def train_and_evaluate_models(db: Session) -> dict:
             "isolation_forest_flagged_anomalies": anomaly_count,
         },
         "classification_evaluation_heldout": {
+            "leakage_free_features": True,
             "test_samples": int(len(y_test)),
             "baseline_logistic_regression": {
                 "accuracy": round(float(accuracy_score(y_test, lr_preds)), 4),
@@ -219,8 +246,9 @@ def train_and_evaluate_models(db: Session) -> dict:
             "model": "GradientBoostingRegressor",
             "mae_points_out_of_100": gbr_mae,
         },
+        "top_mined_skills": dict(list(skill_demand.items())[:15]),
         "notes": (
-            "Held-out 75/25 stratified split across imported Batch 4 workbook + TalentOrbit seed taxonomy. "
+            "Leak-free 75/25 stratified held-out split on imported database records (verification_confidence excluded from inputs). "
             "Scores represent relevance/actionability rankings, not hiring probabilities."
         ),
     }
@@ -234,6 +262,7 @@ def train_and_evaluate_models(db: Session) -> dict:
         "gbr": gbr,
         "kmeans": kmeans,
         "iso_forest": iso_forest,
+        "skill_demand": skill_demand,
         "report": report,
     }
     joblib.dump(bundle, BUNDLE_PATH)

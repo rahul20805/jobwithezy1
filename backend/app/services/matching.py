@@ -108,6 +108,8 @@ def rank_opportunities(
     ]
 
     bundle = load_ml_bundle()
+    rf_probs = None
+    gbr_preds = None
     if bundle is not None:
         try:
             vec = bundle["vectorizer"]
@@ -115,6 +117,11 @@ def rank_opportunities(
             cand_svd = svd.transform(vec.transform([candidate_doc]))
             opp_svd = svd.transform(vec.transform(opp_docs))
             sims = cosine_similarity(cand_svd, opp_svd).flatten()
+            import numpy as np
+            X_struct = np.array([extract_opportunity_features(o) for o in opportunities], dtype=float)
+            X_full = np.hstack([X_struct, opp_svd[:, : min(16, opp_svd.shape[1])]])
+            rf_probs = bundle["rf_clf"].predict_proba(X_full)[:, 1]
+            gbr_preds = bundle["gbr"].predict(X_full)
         except Exception:
             sims = None
     else:
@@ -147,13 +154,15 @@ def rank_opportunities(
         tfidf_sim = float(sims[idx])
         k_score = round(min(100.0, max(15.0, (0.60 * overlap + 0.40 * min(1.0, tfidf_sim * 2.4)) * 100.0)), 1)
 
-        # R: Role & career interest relevance
+        # R: Role & career interest relevance (blends domain match, SVD semantic sim, and trained GBR priority)
         domain_text = f"{opp.domain} {opp.title} {opp.opportunity_type}".lower()
         pref_tokens = [t for t in re.split(r"[^a-z0-9]+", (profile.preferred_domain or "").lower()) if len(t) >= 2]
         domain_hits = sum(1 for t in pref_tokens if t in domain_text)
-        r_base = (domain_hits / max(1, len(pref_tokens))) * 65.0 + min(35.0, tfidf_sim * 120.0)
+        r_base = (domain_hits / max(1, len(pref_tokens))) * 65.0 + min(35.0, max(0.0, tfidf_sim) * 120.0)
         if "internship" in (profile.career_objective or "").lower() and "intern" in domain_text:
             r_base += 12.0
+        if gbr_preds is not None:
+            r_base = 0.80 * r_base + 0.20 * max(0.0, min(100.0, float(gbr_preds[idx])))
         r_score = round(min(100.0, max(20.0, r_base)), 1)
 
         # E: Education & experience match
@@ -196,8 +205,12 @@ def rank_opportunities(
             except ValueError:
                 f_score = 75.0
 
-        # V: Verification confidence
-        v_score = round(float(opp.verification_confidence or 50.0), 1)
+        # V: Verification confidence (blended with trained RandomForest actionability when available)
+        raw_v = float(opp.verification_confidence or 50.0)
+        if rf_probs is not None:
+            v_score = round(0.70 * raw_v + 0.30 * float(rf_probs[idx]) * 100.0, 1)
+        else:
+            v_score = round(raw_v, 1)
 
         # Stage 2 formula: S = 0.35K + 0.20R + 0.15E + 0.10L + 0.10P + 0.05F + 0.05V
         total_s = round(
