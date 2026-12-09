@@ -8,3 +8,4 @@ joblib>=1.4.2
 numpy>=2.1.0
 scipy>=1.14.1
 python-multipart>=0.0.17
+pypdf>=5.1.0

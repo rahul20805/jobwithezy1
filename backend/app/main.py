@@ -831,10 +831,41 @@ def update_profile(
     return profile
 
 
+def _extract_resume_bytes(raw: bytes, ext: str) -> str:
+    if ext in {".txt", ".md"}:
+        return raw.decode("utf-8", errors="ignore")
+    if ext == ".docx":
+        try:
+            import io
+            import xml.etree.ElementTree as ET
+            import zipfile
+
+            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                if "word/document.xml" in zf.namelist():
+                    root = ET.fromstring(zf.read("word/document.xml"))
+                    return " ".join(t.text for t in root.iter() if t.text).strip()
+        except Exception:
+            return ""
+    if ext == ".pdf":
+        try:
+            import io
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(raw))
+            return "\n".join(page.extract_text() or "" for page in reader.pages).strip()
+        except Exception:
+            # Fallback basic ASCII/UTF-8 text extraction if pypdf isn't installed locally
+            import re
+
+            chunks = re.findall(rb"[A-Za-z0-9,.;:/+\-#() ]{5,}", raw)
+            return " ".join(c.decode("utf-8", errors="ignore") for c in chunks[:500]).strip()
+    return ""
+
+
 @app.post("/api/resumes/upload")
 async def upload_resume(
     file: UploadFile = File(...),
-    user: User = Depends(require_current_user),
+    user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
     filename = (file.filename or "resume.txt").strip()
@@ -845,16 +876,15 @@ async def upload_resume(
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="File exceeds 5 MB security limit.")
     sha = hashlib.sha256(raw).hexdigest()
-    safe_name = f"user_{user.id}_{sha[:12]}{ext}"
+    owner_tag = f"user_{user.id}" if user else "guest"
+    safe_name = f"{owner_tag}_{sha[:12]}{ext}"
     dest = UPLOAD_DIR / safe_name
     dest.write_bytes(raw)
 
-    extracted = ""
-    if ext in {".txt", ".md"}:
-        extracted = raw.decode("utf-8", errors="ignore")
+    extracted = _extract_resume_bytes(raw, ext)
 
     resume = Resume(
-        user_id=user.id,
+        user_id=user.id if user else None,
         filename=filename,
         storage_path=str(dest),
         sha256_hash=sha,
@@ -866,8 +896,21 @@ async def upload_resume(
         profile.resume_text = extracted
     db.commit()
     db.refresh(resume)
-    record_audit(db, action="resume_uploaded", user_id=user.id, resource="resumes", details=f"sha256={sha}")
-    return {"id": resume.id, "filename": resume.filename, "sha256_hash": sha, "text_extracted": bool(extracted)}
+    record_audit(
+        db,
+        action="resume_uploaded",
+        user_id=user.id if user else None,
+        resource="resumes",
+        details=f"sha256={sha};mode={owner_tag}",
+    )
+    return {
+        "id": resume.id,
+        "filename": resume.filename,
+        "sha256_hash": sha,
+        "text_extracted": bool(extracted),
+        "extracted_text": extracted,
+        "saved_to_account": user is not None,
+    }
 
 
 @app.post("/api/resume/analyze")

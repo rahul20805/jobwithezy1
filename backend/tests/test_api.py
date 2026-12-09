@@ -99,7 +99,15 @@ def test_phase1_full_platform_and_auth():
         assert ml_data["classification_evaluation_heldout"]["random_forest_model"]["ndcg_at_10"] >= 0.0
         assert ml_data["clustering_and_anomaly_detection"]["kmeans_clusters"] == 10
 
-        # 4. Secure Resume Upload (.txt) & SHA-256 verification
+        # 4. Secure Resume Upload (both unauthenticated guest & authenticated user) + SHA-256 verification
+        guest_up = client.post(
+            "/api/resumes/upload",
+            files={"file": ("guest_cv.txt", b"Python, SQL, Pandas, Machine Learning, Statistics", "text/plain")},
+        )
+        assert guest_up.status_code == 200
+        assert guest_up.json()["text_extracted"] is True
+        assert guest_up.json()["saved_to_account"] is False
+
         up = client.post(
             "/api/resumes/upload",
             headers=headers,
@@ -107,6 +115,7 @@ def test_phase1_full_platform_and_auth():
         )
         assert up.status_code == 200
         assert up.json()["text_extracted"] is True
+        assert up.json()["saved_to_account"] is True
         assert len(up.json()["sha256_hash"]) == 64
 
         # 5. Consent update & Data Export

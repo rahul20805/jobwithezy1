@@ -91,18 +91,34 @@ export default function SkillsPage() {
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadStatus("");
+    setUploadStatus("Uploading & parsing résumé...");
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await apiFetch<{ filename: string; sha256_hash: string; text_extracted: boolean }>(
-        "/api/resumes/upload",
-        { method: "POST", body: form }
-      );
-      setUploadStatus(`Uploaded ${res.filename} (SHA-256: ${res.sha256_hash.slice(0, 12)}...)`);
-      if (res.text_extracted) {
-        const refreshed = await apiFetch<CandidateProfile>("/api/profile");
-        setResumeText(refreshed.resume_text || "");
+      const res = await apiFetch<{
+        filename: string;
+        sha256_hash: string;
+        text_extracted: boolean;
+        extracted_text?: string;
+        saved_to_account?: boolean;
+      }>("/api/resumes/upload", { method: "POST", body: form });
+      const modeMsg = res.saved_to_account
+        ? "Saved to your account."
+        : "Parsed in session (sign in to save privately).";
+      setUploadStatus(`Uploaded ${res.filename} (SHA-256: ${res.sha256_hash.slice(0, 12)}...) · ${modeMsg}`);
+      if (res.text_extracted && res.extracted_text) {
+        setResumeText(res.extracted_text);
+        if (res.extracted_text.trim().length >= 20) {
+          const analysis = await apiFetch<ResumeAnalysisResult>("/api/resume/analyze", {
+            method: "POST",
+            body: JSON.stringify({
+              resume_text: res.extracted_text,
+              target_role: profile?.preferred_domain || "AI / Machine Learning Intern",
+              job_description: jdText,
+            }),
+          });
+          setCvResult(analysis);
+        }
       }
     } catch (err) {
       setUploadStatus((err as Error).message);
@@ -290,7 +306,7 @@ export default function SkillsPage() {
             <FileText className="w-4 h-4 text-blue-600" /> AI Résumé Analyzer & Gap Audit
           </h2>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-            <span className="text-slate-600">Secure upload (.txt, .md, .pdf, .docx — requires sign-in):</span>
+            <span className="text-slate-600">Upload résumé (.txt, .md, .pdf, .docx — works immediately):</span>
             <input type="file" accept=".txt,.md,.pdf,.docx" onChange={handleResumeUpload} className="text-xs" />
             {uploadStatus && <span className="w-full text-[11px] text-blue-700">{uploadStatus}</span>}
           </div>
