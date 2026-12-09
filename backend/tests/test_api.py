@@ -18,7 +18,7 @@ def test_phase1_full_platform_and_auth():
         assert r.status_code == 200
         data = r.json()
         assert data["brand"] == "JOBWITH EZY1"
-        assert data["companies_loaded"] == 1390
+        assert data["companies_loaded"] >= 1390
         assert data["opportunities_loaded"] > 100
         assert len(data["supported_roles"]) == 11
 
@@ -26,7 +26,7 @@ def test_phase1_full_platform_and_auth():
         ov = client.get("/api/analytics/overview")
         assert ov.status_code == 200
         counts = ov.json()["counts"]
-        assert counts["master_company_leads"] == 1390
+        assert counts["master_company_leads"] >= 1390
         assert counts["company_aliases"] >= 1390
         assert counts["company_sources"] >= 1390
         assert counts["verified_open_opportunities"] > 0

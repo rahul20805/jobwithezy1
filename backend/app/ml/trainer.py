@@ -17,13 +17,16 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
 
-from ..config import BACKEND_DIR
+from ..config import BACKEND_DIR, IS_VERCEL
 from ..models import Company, Opportunity
 
-ARTIFACTS_DIR = BACKEND_DIR / "artifacts"
+BUNDLED_ARTIFACTS_DIR = BACKEND_DIR / "artifacts"
+ARTIFACTS_DIR = Path("/tmp/jobwithezy1_artifacts") if IS_VERCEL else BUNDLED_ARTIFACTS_DIR
 ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 BUNDLE_PATH = ARTIFACTS_DIR / "jobwithezy1_ml_bundle.joblib"
 REPORT_PATH = ARTIFACTS_DIR / "evaluation_report.json"
+BUNDLED_BUNDLE_PATH = BUNDLED_ARTIFACTS_DIR / "jobwithezy1_ml_bundle.joblib"
+BUNDLED_REPORT_PATH = BUNDLED_ARTIFACTS_DIR / "evaluation_report.json"
 
 
 def _dcg(relevances: list[int], k: int) -> float:
@@ -239,18 +242,20 @@ def train_and_evaluate_models(db: Session) -> dict:
 
 
 def load_ml_bundle() -> dict | None:
-    if not BUNDLE_PATH.exists():
+    target = BUNDLE_PATH if BUNDLE_PATH.exists() else BUNDLED_BUNDLE_PATH
+    if not target.exists():
         return None
     try:
-        return joblib.load(BUNDLE_PATH)
+        return joblib.load(target)
     except Exception:
         return None
 
 
 def get_evaluation_report() -> dict | None:
-    if REPORT_PATH.exists():
+    target = REPORT_PATH if REPORT_PATH.exists() else BUNDLED_REPORT_PATH
+    if target.exists():
         try:
-            return json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+            return json.loads(target.read_text(encoding="utf-8"))
         except Exception:
             return None
     return None

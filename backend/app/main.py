@@ -16,7 +16,7 @@ from .config import CORS_ORIGINS, KANBAN_STAGES, SUPPORTED_ROLES, UPLOAD_DIR
 from .database import SessionLocal, get_db
 from .db_migrate import run_migrations
 from .etl.importer import export_companies_csv, import_talentorbit_csv, import_workbook
-from .ml.trainer import BUNDLE_PATH, get_evaluation_report, train_and_evaluate_models
+from .ml.trainer import get_evaluation_report, load_ml_bundle, train_and_evaluate_models
 from .models import (
     ApplicationEvent,
     ApplicationRecord,
@@ -82,7 +82,7 @@ async def lifespan(_app: FastAPI):
     run_migrations()
     with SessionLocal() as db:
         import_workbook(db, force=False)
-        if not BUNDLE_PATH.exists():
+        if load_ml_bundle() is None:
             train_and_evaluate_models(db)
     yield
 
@@ -96,7 +96,14 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://job.ezy1.site",
+        "https://www.job.ezy1.site",
+        *[o for o in CORS_ORIGINS if o != "*"],
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
