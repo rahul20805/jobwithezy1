@@ -1,0 +1,9 @@
+services:
+  talentorbit:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      TALENTORBIT_SECRET: replace-this-with-a-long-random-secret
+      TALENTORBIT_DB: /app/data/talentorbit.db
+    volumes:
+      - ./data:/app/data

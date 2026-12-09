@@ -1,0 +1,48 @@
+{
+  "brand": "JOBWITH EZY1",
+  "trained_at": "2026-12-09T14:02:50.861918+00:00",
+  "training_corpus": {
+    "companies_count": 1391,
+    "opportunities_count": 177,
+    "verified_open_positives": 27,
+    "unverified_leads_negatives": 150,
+    "tfidf_vocabulary_size": 3500,
+    "svd_dimensions": 64,
+    "svd_explained_variance_ratio": 0.7309
+  },
+  "clustering_and_anomaly_detection": {
+    "kmeans_clusters": 10,
+    "largest_cluster_size": 482,
+    "dbscan_dense_clusters": 36,
+    "dbscan_noise_leads": 14,
+    "isolation_forest_flagged_anomalies": 56
+  },
+  "classification_evaluation_heldout": {
+    "test_samples": 45,
+    "baseline_logistic_regression": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0
+    },
+    "random_forest_model": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "precision_at_5": 1.0,
+      "recall_at_5": 0.7143,
+      "precision_at_10": 0.7,
+      "recall_at_10": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0
+    }
+  },
+  "ranking_regressor_heldout": {
+    "model": "GradientBoostingRegressor",
+    "mae_points_out_of_100": 0.319
+  },
+  "notes": "Held-out 75/25 stratified split across imported Batch 4 workbook + TalentOrbit seed taxonomy. Scores represent relevance/actionability rankings, not hiring probabilities."
+}

@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: jobwithezy1-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://job.ezy1.site,https://www.job.ezy1.site,http://localhost:3000
+      - key: EXCEL_PATH
+        value: /app/international_tech_opportunities_cumulative_batch_04.xlsx
